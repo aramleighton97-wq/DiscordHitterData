@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MLB Prospect Hitter Chart</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #1a1a1a; padding: 24px; max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 500; margin-bottom: 4px; }
+  .subtitle { font-size: 12px; color: #888; margin-bottom: 20px; }
+  .chart-wrap { position: relative; width: 100%; height: 480px; }
+  .legend-wrap { margin-top: 12px; font-size: 11px; color: #555; }
+  .gradient-bar { height: 12px; width: 220px; border-radius: 4px; background: linear-gradient(to right, #0033CC, #00AAFF, #FFEE00, #FF6600, #A00000); }
+  .legend-ticks { display: flex; justify-content: space-between; width: 220px; font-size: 10px; color: #888; margin-top: 2px; }
+  .legend-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .note { font-size: 11px; color: #aaa; margin-top: 6px; }
+  .player-list { margin-top: 20px; border-top: 0.5px solid #eee; padding-top: 12px; }
+  .player-list h2 { font-size: 13px; font-weight: 500; margin-bottom: 8px; color: #555; }
+  .player-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #666; padding: 4px 0; border-bottom: 0.5px solid #f0f0f0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .player-name { font-weight: 500; color: #1a1a1a; min-width: 160px; }
+  @media print { body { padding: 12px; } }
+</style>
+</head>
+<body>
+
+<h1>MLB Prospect Hitter Chart</h1>
+<p class="subtitle">Contact rate vs. 90th percentile exit velocity &nbsp;·&nbsp; Bubble color = hard hit launch angle</p>
+
+<div class="chart-wrap">
+  <canvas id="chart"></canvas>
+</div>
+
+<div class="legend-wrap">
+  <div class="legend-row">
+    <span>Hard hit LA</span>
+    <div class="gradient-bar"></div>
+  </div>
+  <div style="margin-left:82px;">
+    <div class="legend-ticks"><span>0°</span><span>6°</span><span>13°</span><span>19°</span><span>25°+</span></div>
+  </div>
+  <p class="note">Hover over a bubble to see player name &nbsp;·&nbsp; Number inside = launch angle in degrees &nbsp;·&nbsp; 25°+ = deep red</p>
+</div>
+
+<div class="player-list">
+  <h2>Players</h2>
+  <div id="player-list"></div>
+</div>
+
+<script>
+const players = [{"name":"Zyhir Hope","contact":66,"ev":109.3,"la":16.6},{"name":"Kevin McGonigle","contact":81,"ev":105.3,"la":20.8},{"name":"JJ Wetherholt","contact":79,"ev":103.5,"la":14.4},{"name":"Carson Benge","contact":80,"ev":105.9,"la":10.8},{"name":"Samuel Basallo","contact":69,"ev":108.3,"la":18.1},{"name":"Colt Emerson","contact":80,"ev":104.9,"la":9.2},{"name":"Jesus Made","contact":76,"ev":105.2,"la":6},{"name":"Leo DeVries","contact":77,"ev":101.6,"la":17.4},{"name":"Max Clark","contact":81,"ev":104.9,"la":9.7},{"name":"Konnor Griffin","contact":73,"ev":107.7,"la":7.2},{"name":"Carter Jensen","contact":72,"ev":107.1,"la":11},{"name":"Aidan Miller","contact":76,"ev":106.3,"la":9.9},{"name":"Sal Stewart","contact":77,"ev":106.9,"la":13.5},{"name":"Walker Jenkins","contact":75,"ev":102.7,"la":19.7},{"name":"Bryce Eldridge","contact":67,"ev":107.6,"la":16.9},{"name":"Luis Peña","contact":76,"ev":104.2,"la":3},{"name":"Chase DeLauter","contact":85,"ev":106.6,"la":9.7},{"name":"Rainiel Rodriguez","contact":76,"ev":104.9,"la":18.5},{"name":"Edward Florentino","contact":83,"ev":104,"la":21.7},{"name":"Sebastian Walcott","contact":72,"ev":106.9,"la":3.6},{"name":"Mike Sirota","contact":73,"ev":107.2,"la":15.2},{"name":"Dylan Beavers","contact":80,"ev":105.4,"la":12.6},{"name":"Eduardo Quintero","contact":76,"ev":103.9,"la":11.3},{"name":"Josue De Paula","contact":76,"ev":105.4,"la":12.6},{"name":"Franklin Arias","contact":88,"ev":102.6,"la":7.7},{"name":"Ryan Waldschmidt","contact":75,"ev":104.5,"la":11.1},{"name":"Jett Williams","contact":75,"ev":103.4,"la":16.6},{"name":"AJ Ewing","contact":79,"ev":103.2,"la":7.4},{"name":"Joe Mack","contact":68,"ev":105.2,"la":16.9},{"name":"Travis Bazzana","contact":79,"ev":104.5,"la":16.4},{"name":"Caleb Bonemer","contact":77,"ev":104.7,"la":14.8},{"name":"Owen Caissie","contact":71,"ev":107.9,"la":15.7},{"name":"Alfredo Duno","contact":69,"ev":105.2,"la":16.3},{"name":"Emmanuel Rodriguez","contact":65,"ev":109.9,"la":11.4},{"name":"Josue Briceño","contact":75,"ev":106.8,"la":16.8}];
+
+const LA_MIN = 0, LA_MAX = 25, BUBBLE_R = 11;
+
+const STOPS = [
+  { t: 0.00, r: 0,   g: 51,  b: 204 },
+  { t: 0.25, r: 0,   g: 170, b: 255 },
+  { t: 0.50, r: 255, g: 238, b: 0   },
+  { t: 0.75, r: 255, g: 102, b: 0   },
+  { t: 1.00, r: 160, g: 0,   b: 0   },
+];
+
+function lerp(a, b, t) { return Math.round(a + (b - a) * t); }
+
+function laToColor(la) {
+  const t = Math.max(0, Math.min(1, (la - LA_MIN) / (LA_MAX - LA_MIN)));
+  let s0 = STOPS[0], s1 = STOPS[1];
+  for (let i = 0; i < STOPS.length - 1; i++) {
+    if (t >= STOPS[i].t && t <= STOPS[i+1].t) { s0 = STOPS[i]; s1 = STOPS[i+1]; break; }
+  }
+  const seg = (s1.t === s0.t) ? 0 : (t - s0.t) / (s1.t - s0.t);
+  const r = lerp(s0.r, s1.r, seg), g = lerp(s0.g, s1.g, seg), b = lerp(s0.b, s1.b, seg);
+  return { fill: `rgba(${r},${g},${b},0.92)`, border: `rgb(${r},${g},${b})`, t, isLight: t > 0.35 && t < 0.65 };
+}
+
+function lastName(n) { const p = n.trim().split(' '); return p[p.length-1]; }
+function truncate(s, m) { return s.length > m ? s.slice(0, m-1) + '…' : s; }
+function snapDown(v, s) { return Math.floor(v/s)*s; }
+function snapUp(v, s)   { return Math.ceil(v/s)*s; }
+
+const xs = players.map(p => p.contact), ys = players.map(p => p.ev);
+const bounds = {
+  xMin: Math.max(40, snapDown(Math.min(...xs) - 3, 5)),
+  xMax: Math.min(100, snapUp(Math.max(...xs) + 3, 5)),
+  yMin: Math.max(85, snapDown(Math.min(...ys) - 2, 2)),
+  yMax: Math.min(125, snapUp(Math.max(...ys) + 2, 2)),
+};
+
+let hoveredIndex = -1;
+
+const labelPlugin = {
+  id: 'bubbleLabels',
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    chart.data.datasets.forEach((ds, i) => {
+      const meta = chart.getDatasetMeta(i);
+      if (meta.hidden) return;
+      meta.data.forEach((el) => {
+        const p = players[i];
+        if (!p) return;
+        const { x, y } = el.getCenterPoint();
+        const c = laToColor(p.la);
+        const textColor = c.isLight ? '#222' : '#fff';
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = textColor;
+        if (hoveredIndex === i) {
+          ctx.font = '400 7px sans-serif';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(truncate(lastName(p.name), 9), x, y - 5);
+          ctx.font = '500 9px sans-serif';
+          ctx.fillText(p.la.toFixed(1) + '°', x, y + 5);
+        } else {
+          ctx.font = '500 9px sans-serif';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.la.toFixed(1) + '°', x, y);
+        }
+        ctx.restore();
+      });
+    });
+  }
+};
+
+const datasets = players.map((p) => {
+  const c = laToColor(p.la);
+  return {
+    label: p.name,
+    data: [{ x: p.contact, y: p.ev, r: BUBBLE_R }],
+    backgroundColor: c.fill,
+    borderColor: c.border,
+    borderWidth: 1.5,
+    hoverBorderWidth: 2.5,
+  };
+});
+
+const chart = new Chart(document.getElementById('chart'), {
+  type: 'bubble',
+  plugins: [labelPlugin],
+  data: { datasets },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    layout: { padding: { top: 20, right: 30, bottom: 10, left: 10 } },
+    onHover: (event, elements) => {
+      const newIndex = elements.length > 0 ? elements[0].datasetIndex : -1;
+      if (newIndex !== hoveredIndex) { hoveredIndex = newIndex; chart.draw(); }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: (ctx) => {
+            const p = players[ctx.datasetIndex];
+            return [p.name, 'Contact: ' + p.contact.toFixed(1) + '%', '90th pct EV: ' + p.ev.toFixed(1) + ' mph', 'Hard hit LA: ' + p.la.toFixed(1) + '°'];
+          },
+          title: () => ''
+        },
+        displayColors: false, padding: 10, bodyFont: { size: 13 }
+      }
+    },
+    scales: {
+      x: {
+        title: { display: true, text: 'Contact rate (%)', font: { size: 12 }, color: '#888780' },
+        min: bounds.xMin, max: bounds.xMax,
+        ticks: { stepSize: 5, color: '#888780', font: { size: 11 }, callback: v => v + '%' },
+        grid: { color: 'rgba(136,135,128,0.15)' },
+      },
+      y: {
+        title: { display: true, text: '90th percentile exit velocity (mph)', font: { size: 12 }, color: '#888780' },
+        min: bounds.yMin, max: bounds.yMax,
+        ticks: { stepSize: 2, color: '#888780', font: { size: 11 }, callback: v => v + ' mph' },
+        grid: { color: 'rgba(136,135,128,0.15)' },
+      }
+    }
+  }
+});
+
+const listEl = document.getElementById('player-list');
+listEl.innerHTML = players.map((p) => {
+  const c = laToColor(p.la);
+  return `<div class="player-row">
+    <span class="dot" style="background:${c.border}"></span>
+    <span class="player-name">${p.name}</span>
+    <span>Contact ${p.contact.toFixed(1)}% &nbsp;|&nbsp; 90th EV ${p.ev.toFixed(1)} mph &nbsp;|&nbsp; Hard hit LA ${p.la.toFixed(1)}°</span>
+  </div>`;
+}).join('');
+</script>
+</body>
+</html>
